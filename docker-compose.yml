@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    init: true
+    tty: true
+    stop_grace_period: 15s
+    ports: ["8080:8080", "9001:9001"]
+    environment:
+      KEEP_ALIVE: "1"      # keep dashboard up after the demo; set 0 to exit when finished
+      INJECT_MISS: "1"     # first N grasps miss (missed-grasp demo)
+      INJECT_DROP: "2"     # drop the part during the Nth carry (0 = never)
+      SPEED: "1"           # simulation speed factor

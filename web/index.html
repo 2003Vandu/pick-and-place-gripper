@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8"><title>UR5e Pick &amp; Place</title>
+<style>
+body{font:14px system-ui,sans-serif;margin:18px;background:#14161a;color:#e8e8e8}
+h2{margin:0 0 12px}.card{background:#1d2026;border-radius:8px;padding:12px 16px;margin:0 0 12px;max-width:640px}
+.led{display:inline-block;width:14px;height:14px;border-radius:50%;background:#444;margin:0 6px -2px 0}.on{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+.bar{height:10px;background:#333;border-radius:5px;overflow:hidden}.bar>div{height:100%;background:#4aa3ff;width:0}
+button,input{font:inherit;padding:4px 10px;margin:2px;border-radius:4px;border:1px solid #555;background:#2a2e36;color:#eee;cursor:pointer}input{width:70px;cursor:text}
+#log{height:190px;overflow:auto;font:12px monospace;white-space:pre-wrap;background:#0b0c0e;padding:6px}.big{font-size:22px;font-weight:600}
+</style>
+<h2>UR5e pick &amp; place &mdash; live dashboard <small id="conn" style="font-weight:400;color:#f66">offline</small></h2>
+<div class="card"><b>Pick &amp; place state</b><div class="big" id="state">-</div><div id="ctx"></div></div>
+<div class="card"><b>Gripper process data in</b><br>
+ <span id="leds"></span><div class="bar" style="margin-top:8px"><div id="pos"></div></div>
+ <p>Cycle counter: <b id="cnt">-</b> &nbsp; Gripping force: <b id="force">-</b> &nbsp; raw PD-in: <b id="raw">-</b></p></div>
+<div class="card"><b>Manual test commands</b><br>
+ <button onclick="pd({CmdClose:1,CmdOpen:0})">Close</button><button onclick="pd({CmdClose:0,CmdOpen:1})">Open</button>
+ <button onclick="pd({CmdClose:1,CmdOpen:1})">Close+Open (conflict)</button><br>
+ Force <input id="f" value="70"><button onclick="w('GrippingForce',f.value)">Write</button>
+ <button onclick="w('CycleCounter',0)">Write CycleCounter (ro)</button></div>
+<div class="card"><b>Events</b><div id="log"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<script>
+const $=i=>document.getElementById(i), c=mqtt.connect(`ws://${location.hostname||'localhost'}:9001`);
+const pd=o=>c.publish('gripper/pdout/set',JSON.stringify(o)), w=(k,v)=>c.publish(`gripper/param/${k}/set`,String(v));
+const log=(s)=>{const l=$('log');l.textContent+=new Date().toLocaleTimeString()+'  '+s+'\n';l.scrollTop=l.scrollHeight};
+c.on('connect',()=>{$('conn').textContent='online';$('conn').style.color='#3ddc84';c.subscribe(['gripper/#','pickplace/#'])});
+c.on('close',()=>{$('conn').textContent='offline';$('conn').style.color='#f66'});
+c.on('message',(t,m)=>{let j;try{j=JSON.parse(m.toString())}catch{j=m.toString()}
+ if(t=='gripper/pdin'){$('leds').innerHTML=Object.entries(j).filter(([k,v])=>['PartGripped','GripperOpen','GripperClosed'].includes(k)).map(([k,v])=>`<span style="margin-right:14px"><i class="led ${v?'on':''}"></i>${k}</span>`).join('');
+  $('pos').style.width=(j.pos*100)+'%';$('cnt').textContent=j.cycles;$('raw').textContent='0b'+j.raw.toString(2).padStart(8,'0')}
+ else if(t=='gripper/param/GrippingForce')$('force').textContent=j;
+ else if(t=='pickplace/state'){$('state').textContent=j.state;$('ctx').textContent=`object=${j.object||'-'} attempt=${j.attempt||'-'} picked=${j.picked} failed=${j.failed} missed grasps=${j.misses} retries=${j.retries}`}
+ else if(t=='pickplace/event')log(`[${j.level}] ${j.msg}`);
+ else if(t=='gripper/event')log(`[gripper] ${j.type}: ${j.msg}`);
+ else if(t=='gripper/ack')log(`[ack] ${j.param}=${j.value} -> ${j.ok?'OK':'REJECTED: '+j.error}`)});
+</script>
